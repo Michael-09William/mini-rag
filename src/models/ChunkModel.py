@@ -9,6 +9,24 @@ class ChunkModel(BaseDataModel):
         super().__init__(dbclient=dbclient)
         self.collection = self.dbclient[DataBaseEnum.COLLECTION_CHUNK_NAME.value]
 
+    @classmethod
+    async def create_instance(cls,dbclient: object ):
+        instance = cls(dbclient)
+        await instance.init_collection()
+        return instance
+    
+    async def init_collection(self):
+        all_collections = await self.dbclient.list_collection_names()
+        if DataBaseEnum.COLLECTION_CHUNK_NAME.value not in all_collections:
+            self.collection = self.dbclient[DataBaseEnum.COLLECTION_CHUNK_NAME.value]
+            indexes = DataChunk.get_indexes()
+            for index in indexes:
+                await self.collection.create_index(
+                    index["key"],
+                    name=index["name"],
+                    unique=index["unique"]
+                )
+
     async def create_chunk(self , chunk : DataChunk):
         result= await self.collection.insert_one(chunk.model_dump(by_alias=True , exclude_unset=True))  #.model_dump() == .dict()
         chunk.id = result.inserted_id
