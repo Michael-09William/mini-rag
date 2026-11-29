@@ -10,8 +10,11 @@ from .schemas.data import ProcessRequest
 from controller.ProcessController import ProcessController
 from models.enums.ResponseEnums import ResponseSignal
 from models.ProjectModel import ProjectModel
+from models.AssetModel import AssetModel
 from models.ChunkModel import ChunkModel
 from models.db_schemas.data_chunk import DataChunk
+from models.db_schemas import Asset
+from models.enums.AssetTypeEnum import AssetTypeEnum
 
 logger=logging.getLogger('uvicorn.error')
 
@@ -24,7 +27,7 @@ data_router=APIRouter(
 async def upload_file(request : Request , project_id:str , file : UploadFile ,
                      app_settings:Settings = Depends(get_settings)):
 
-    project_model = ProjectModel(
+    project_model = await ProjectModel.create_instance(
         dbclient=request.app.db_client)
 
     project = await project_model.get_project_or_create_one(
@@ -63,9 +66,21 @@ async def upload_file(request : Request , project_id:str , file : UploadFile ,
                     status_code=status.HTTP_400_BAD_REQUEST,
                     content={"signal":ResponseSignal.FILE_UPLOADED_FAILED.value})
 
+    asset_model= await  AssetModel.create_instance(
+        dbclient=request.app.db_client )
+
+    asset_resource = Asset(
+        asset_project_id = project.id,
+        asset_type= AssetTypeEnum.FILE.value,
+        asset_name = file_id,
+        asset_size= os.path.getsize(file_path),
+    )
+
+    asset_record= await asset_model.create_asset(asset=asset_resource)
+
     return JSONResponse(
       content={"signal":result_signal,
-               "file_id":file_id})
+               "file_id":str(asset_record.id)})
 
 @data_router.post('/process/{project_id}')
 
@@ -76,7 +91,7 @@ async def process_endpoint( request : Request ,project_id:str , process_request:
     overlap_size=process_request.overlap_size
     do_reset=process_request.do_reset
 
-    project_model = ProjectModel(dbclient=request.app.db_client)
+    project_model = await ProjectModel.create_instance(dbclient=request.app.db_client)
 
     project = await project_model.get_project_or_create_one(
         project_id=project_id
@@ -110,7 +125,7 @@ async def process_endpoint( request : Request ,project_id:str , process_request:
         for i , chunk in enumerate(file_chunks) ]
 
     
-    chunk_model = ChunkModel(
+    chunk_model = await ChunkModel.create_instance(
          dbclient=request.app.db_client)    
 
     if do_reset ==1:
